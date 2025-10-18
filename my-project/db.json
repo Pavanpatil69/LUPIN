@@ -1,0 +1,88 @@
+{
+  "user": [
+    {
+      "code": 600000,
+      "pass": "mindvision"
+    }
+  ],
+  "doctors": [
+    {
+      "id": 1,
+      "selectName": "Dr. Pavan Patil",
+      "doctorName": "Pavan",
+      "uin": "PP14396",
+      "city": "Surat",
+      "qualification": "B.TECH",
+      "speciality": "Cardiology",
+      "mobile": "9876543210",
+      "gender": ""
+    },
+    {
+      "id": 2,
+      "selectName": "Dr. Vicky Girase",
+      "doctorName": "Vicky",
+      "uin": "VG569854",
+      "city": "Delhi",
+      "qualification": "MBBS",
+      "speciality": "Neurology",
+      "mobile": "8320095292",
+      "gender": ""
+    },
+    {
+      "id": 3,
+      "selectName": "Dr. Rakesh Sharma",
+      "doctorName": "Rakesh",
+      "uin": "RS67890",
+      "city": "Mumbai",
+      "qualification": "CA",
+      "speciality": "Neurology",
+      "mobile": "790000825",
+      "gender": ""
+    },
+    {
+      "id": 4,
+      "selectName": "Dr. Harish Borse",
+      "doctorName": "Harish",
+      "uin": "HS5790",
+      "city": "Punjab",
+      "qualification": "M0D",
+      "speciality": "Neurology",
+      "mobile": "7896541230",
+      "gender": ""
+    },
+    {
+      "id": 5,
+      "selectName": "Dr. Roshan Mali",
+      "doctorName": "Roshan",
+      "uin": "RS5590",
+      "city": "Navsari",
+      "qualification": "BHMS",
+      "speciality": "Neurology",
+      "mobile": "9000080000",
+      "gender": ""
+    },
+    {
+      "id": 6,
+      "selectName": "Dr. Rahul marathe",
+      "doctorName": "Rahul",
+      "uin": "RK5590",
+      "city": "Chennai",
+      "qualification": "MTECH",
+      "speciality": "Neurology",
+      "mobile": "9080301060",
+      "gender": ""
+    },
+    {
+      "id": "fc9e",
+      "doctorName": "dd",
+      "uin": "dd",
+      "city": "d",
+      "qualification": "dd",
+      "speciality": "d",
+      "mobile": "d",
+      "gender": "Male",
+      "date": "2025-10-16",
+      "anniversaryDate": "2025-10-30"
+    }
+  ]
+}
