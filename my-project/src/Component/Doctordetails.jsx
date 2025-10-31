@@ -1,17 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Icons, toast } from 'react-toastify';
 import Swal from 'sweetalert2';
 import { FaArrowRight, FaArrowLeft } from "react-icons/fa";
 import Loader from './Loader';
+import { queryDoctorByUin } from "../Component/DoctorApi";
+
 const CustomDatePicker = ({ label, value, onChange }) => {
   const [showCalendar, setShowCalendar] = useState(false);
   const today = new Date();
-
-  // State for selected month/year
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
-
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
 
@@ -26,18 +24,18 @@ const CustomDatePicker = ({ label, value, onChange }) => {
   const handlePrevMonth = () => {
     if (currentMonth === 0) {
       setCurrentMonth(11);
-      setCurrentYear(currentYear - 1);
+      setCurrentYear((y) => y - 1);
     } else {
-      setCurrentMonth(currentMonth - 1);
+      setCurrentMonth((m) => m - 1);
     }
   };
 
   const handleNextMonth = () => {
     if (currentMonth === 11) {
       setCurrentMonth(0);
-      setCurrentYear(currentYear + 1);
+      setCurrentYear((y) => y + 1);
     } else {
-      setCurrentMonth(currentMonth + 1);
+      setCurrentMonth((m) => m + 1);
     }
   };
 
@@ -60,7 +58,6 @@ const CustomDatePicker = ({ label, value, onChange }) => {
       {showCalendar && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl p-6 shadow-lg w-[350px]">
-            {/* Header with month/year navigation */}
             <div className="flex justify-between items-center mb-4">
               <button
                 onClick={handlePrevMonth}
@@ -115,7 +112,6 @@ const CustomDatePicker = ({ label, value, onChange }) => {
   );
 };
 
-
 const DoctorDetails = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -124,7 +120,6 @@ const DoctorDetails = () => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [loading, setLoading] = useState(true);
-
 
   const [doctorDetails, setDoctorDetails] = useState({
     doctorName: "",
@@ -142,29 +137,16 @@ const DoctorDetails = () => {
   useEffect(() => {
     fetch("/db.json")
       .then(res => res.json())
-      .then(data => setDoctors(data.doctors));
+      .then(data => setDoctors(data.doctors || []))
+      .catch(err => {
+        console.error("Error loading doctors from db.json:", err);
+        setDoctors([]);
+      });
   }, []);
 
-  // Load doctor details
   useEffect(() => {
-    if (location.state?.doctor) {
-      // Edit mode
-      const doctor = location.state.doctor;
-      setIsEditMode(true);
-      setDoctorDetails({ ...doctor });
-      setDate(doctor.date || "");
-      setAnniversaryDate(doctor.anniversaryDate || "");
-      localStorage.setItem("editingDoctor", JSON.stringify(doctor));
-    } else {
-      // Location.state empty → pichla doctor dekhna ho
-      const doctor = JSON.parse(localStorage.getItem("editingDoctor"));
-      if (doctor) {
-        setIsEditMode(true);
-        setDoctorDetails({ ...doctor });
-        setDate(doctor.date || "");
-        setAnniversaryDate(doctor.anniversaryDate || "");
-      } else {
-        // Add new mode
+    const loadInitial = async () => {
+      if (location.state?.newDoctor) {
         setIsEditMode(false);
         setDoctorDetails({
           doctorName: "",
@@ -177,199 +159,154 @@ const DoctorDetails = () => {
         });
         setDate("");
         setAnniversaryDate("");
+        setSelectedDoctor("");
+        return;
       }
-    }
+
+      if (location.state?.doctor) {
+        const passed = location.state.doctor;
+        try {
+          if (passed.uin) {
+            const res = await queryDoctorByUin(passed.uin);
+            if (res?.data && res.data.length > 0) {
+              const serverDoc = res.data[0];
+              const doc = {
+                ...passed,
+                ...serverDoc,
+                doctorRotate: serverDoc.doctorRotate ?? passed.doctorRotate ?? 0,
+                doctorFlip: serverDoc.doctorFlip ?? passed.doctorFlip ?? false,
+                date: serverDoc.date ?? passed.date ?? "",
+                anniversaryDate: serverDoc.anniversaryDate ?? passed.anniversaryDate ?? "",
+                gender: serverDoc.gender ?? passed.gender ?? "",
+              };
+              setIsEditMode(true);
+              setDoctorDetails({
+                doctorName: doc.doctorName || "",
+                uin: doc.uin || "",
+                city: doc.city || "",
+                qualification: doc.qualification || "",
+                speciality: doc.speciality || "",
+                mobile: doc.mobile || "",
+                gender: doc.gender || "",
+              });
+              setDate(doc.date || "");
+              setAnniversaryDate(doc.anniversaryDate || "");
+              localStorage.setItem("editingDoctor", JSON.stringify(doc));
+              return;
+            }
+          }
+        } catch (err) {
+          console.warn("Server fetch failed in DoctorDetails; using passed doctor", err);
+        }
+
+        const docFallback = {
+          ...passed,
+          doctorRotate: passed.doctorRotate ?? 0,
+          doctorFlip: passed.doctorFlip ?? false,
+          date: passed.date ?? "",
+          anniversaryDate: passed.anniversaryDate ?? "",
+          gender: passed.gender ?? "",
+        };
+        setIsEditMode(true);
+        setDoctorDetails({
+          doctorName: docFallback.doctorName || "",
+          uin: docFallback.uin || "",
+          city: docFallback.city || "",
+          qualification: docFallback.qualification || "",
+          speciality: docFallback.speciality || "",
+          mobile: docFallback.mobile || "",
+          gender: docFallback.gender || "",
+        });
+        setDate(docFallback.date || "");
+        setAnniversaryDate(docFallback.anniversaryDate || "");
+        localStorage.setItem("editingDoctor", JSON.stringify(docFallback));
+        return;
+      }
+
+      const doctor = JSON.parse(localStorage.getItem("editingDoctor"));
+      if (doctor) {
+        setIsEditMode(true);
+        setDoctorDetails({
+          doctorName: doctor.doctorName || "",
+          uin: doctor.uin || "",
+          city: doctor.city || "",
+          qualification: doctor.qualification || "",
+          speciality: doctor.speciality || "",
+          mobile: doctor.mobile || "",
+          gender: doctor.gender || "",
+        });
+        setDate(doctor.date || "");
+        setAnniversaryDate(doctor.anniversaryDate || "");
+      }
+    };
+
+    loadInitial();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
-  // const Valid = () => {
-  //   const { doctorName, uin, city, qualification, speciality, mobile, gender } = doctorDetails;
-  //   const existingDoctors = JSON.parse(localStorage.getItem("dashboardData")) || [];
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 500);
+    return () => clearTimeout(t);
+  }, []);
 
-  //   // Ye check karega ki doctor edit mode me hai ya add mode me
-  //   const editingDoctor = JSON.parse(localStorage.getItem("editingDoctor"));
-  //   const isEditingSame = editingDoctor && editingDoctor.uin === doctorDetails.uin;
-
-  //   //  Duplicate Validation check karega
-  //   if (!isEditMode) {
-  //     // Add Mode me check validatiopn
-  //     const duplicate = existingDoctors.find(
-  //       d => d.uin === uin || d.doctorName.toLowerCase() === doctorName.toLowerCase()
-  //     );
-  //     if (duplicate) {
-  //       toast.error("This doctor already exists!");
-  //       return;
-  //     }
-  //   } else if (isEditMode && !isEditingSame) {
-  //     // Edit Mode me agar UIN change karke kisi aur doctor ka ho gaya to error aayeqa
-  //     const duplicate = existingDoctors.find(
-  //       d => d.uin === uin && d.uin !== editingDoctor.uin
-  //     );
-  //     if (duplicate) {
-  //       toast.error("This doctor already exists!");
-  //       return;
-  //     }
-  //   }
-
-  //   if (doctorName && uin && city && qualification && speciality && mobile && gender && date && anniversaryDate) {
-  //     if (isEditMode) {
-  //       const updatedDoctors = existingDoctors.map(d =>
-  //         d.uin === editingDoctor.uin
-  //           ? { ...doctorDetails, date, anniversaryDate, meName: d.meName }
-  //           : d
-  //       );
-  //       localStorage.setItem("dashboardData", JSON.stringify(updatedDoctors));
-  //     } else {
-  //       const newDoctor = {
-  //         doctorName: `Dr. ${doctorName}`,
-  //         uin,
-  //         city,
-  //         qualification,
-  //         speciality,
-  //         mobile,
-  //         gender,
-  //         date,
-  //         anniversaryDate,
-  //         meName: "Test"
-  //       };
-  //       localStorage.setItem("dashboardData", JSON.stringify([...existingDoctors, newDoctor]));
-  //     }
-  //     localStorage.setItem("editingDoctor", JSON.stringify({
-  //       ...doctorDetails,
-  //       date,
-  //       anniversaryDate
-  //     }));
-
-  //     navigate('/photo');
-  //   } else {
-  //     toast.error("Please fill all fields");
-  //   }
-  // };
-
-  const Valid = () => {
+  const Valid = async () => {
     const { doctorName, uin, city, qualification, speciality, mobile, gender } = doctorDetails;
-    // console.log(gender)
 
-    if (!doctorName) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Doctor Name!",
-        timer: 2000,
-        // showConfirmButton: false, 
-        timerProgressBar: true
-        // footer: '<a href="#">Why do I have this issue?</a>'
-      })
-      return
+    const fields = [
+      { key: "doctorName", label: "Doctor Name !", value: doctorName },
+      { key: "uin", label: "UIN !", value: uin },
+      { key: "city", label: "City !", value: city },
+      { key: "qualification", label: "Qualification !", value: qualification },
+      { key: "speciality", label: "Speciality !", value: speciality },
+      { key: "mobile", label: "Mobile !", value: mobile },
+      { key: "gender", label: "Gender !", value: gender },
+      { key: "date", label: "Date !", value: date },
+      { key: "anniversaryDate", label: "Anniversary Date !", value: anniversaryDate }
+    ];
+
+    for (let field of fields) {
+      if (!field.value) {
+        Swal.fire({
+          icon: "error",
+          title: "Oops..",
+          text: `Please Enter The ${field.label}`,
+          timer: 2000,
+          timerProgressBar: true,
+        });
+        return;
+      }
     }
 
-    if (!uin) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the UIN!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!city) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the City!", timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!qualification) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Qualification!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!speciality) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Speciality!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!mobile) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops....",
-        text: "Please Enter the Mobile!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!gender) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Gender!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!date) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Date!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
-
-    if (!anniversaryDate) {
-      Swal.fire({
-        icon: "error",
-        title: "Oops..",
-        text: "Please Enter the Anniversary Date!",
-        timer: 2000,
-        timerProgressBar: true
-      })
-      return;
-    }
     setLoading(true);
 
     setTimeout(() => {
-      localStorage.setItem("editingDoctor", JSON.stringify({
+      const toStore = {
         ...doctorDetails,
-        date,
-        anniversaryDate
-      }));
-      setLoading(false)
+        date: date,
+        anniversaryDate: anniversaryDate,
+        gender: doctorDetails.gender,
+        doctorRotate: JSON.parse(localStorage.getItem("editingDoctor"))?.doctorRotate ?? 0,
+        doctorFlip: JSON.parse(localStorage.getItem("editingDoctor"))?.doctorFlip ?? false,
+      };
+
+      console.log(" Final data before saving:", {
+        gender: toStore.gender,
+        date: toStore.date,
+        anniversaryDate: toStore.anniversaryDate,
+      });
+
+      localStorage.setItem("editingDoctor", JSON.stringify(toStore));
+
+      setLoading(false);
       navigate('/photo');
     }, 500);
   };
-
-  setTimeout(() => {
-    setLoading(false)
-  }, 500);
 
   const handleSelectChange = (e) => {
     const name = e.target.value;
     setSelectedDoctor(name);
 
-    const doctor = doctors.find(d => d.selectName === name);
+    const doctor = doctors.find(d => d.doctorName === name);
 
     const existingDoctors = JSON.parse(localStorage.getItem("dashboardData")) || [];
 
@@ -409,14 +346,13 @@ const DoctorDetails = () => {
       qualification: doctor.qualification,
       speciality: doctor.speciality,
       mobile: doctor.mobile,
-      gender: doctor.gender || ""
+      gender: doctor.gender ?? ""
     });
 
-    setDate(doctor.date || "");
-    setAnniversaryDate(doctor.anniversaryDate || "");
+    setDate("");
+    setAnniversaryDate("");
     setIsEditMode(true);
   };
-
 
   return (
     <div className="mx-auto p-10 bg-gray-100 rounded-2xl shadow-lg">
@@ -429,10 +365,10 @@ const DoctorDetails = () => {
       </div>
       <div className="flex justify-center md:justify-end md:mt-6 mt-10">
         <Link
-          to='/doctor'
-          className='w-full md:w-auto px-4 py-3 text-center bg-gray-500 hover:bg-gray-600 text-white font-bold rounded-2xl shadow md:mr-20'
+          to="/doctor/:id"
+          state={{ newDoctor: true }}
+          className="w-full md:w-auto px-4 py-3 text-center bg-gray-500 hover:bg-gray-600 text-white font-bold rounded-2xl shadow md:mr-20"
           onClick={() => {
-            localStorage.removeItem("editingDoctor");
             setIsEditMode(false);
             setDoctorDetails({
               doctorName: "",
@@ -441,32 +377,16 @@ const DoctorDetails = () => {
               qualification: "",
               speciality: "",
               mobile: "",
-              gender: ""
+              gender: "",
             });
             setDate("");
             setAnniversaryDate("");
             setSelectedDoctor("");
           }}
         >
-          +Add New Doctor
+          + Add New Doctor
         </Link>
-
       </div>
-
-
-      {/* <div className="mt-7">
-        <span className="text-lg text-blue-950 font-bold">Select Name</span>
-        <select
-          value={selectedDoctor}
-          onChange={handleSelectChange}
-          className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-        >
-          <option value="">Select Name</option>
-          {doctors.map(d => ( 
-            <option key={d.uin} value={d.selectName}>{d.selectName}</option>
-          ))}
-        </select>
-      </div> */}
 
       {!isEditMode && (
         <div className="mt-4 relative">
@@ -480,8 +400,7 @@ const DoctorDetails = () => {
               <span>{selectedDoctor || "Select Name"}</span>
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className={`h-5 w-5 transform transition-transform duration-200 ${showDropdown ? "rotate-180" : "rotate-0"
-                  }`}
+                className={`h-5 w-5 transform transition-transform duration-200 ${showDropdown ? "rotate-180" : "rotate-0"}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -495,15 +414,14 @@ const DoctorDetails = () => {
                 {doctors.length > 0 ? (
                   doctors.map((d) => (
                     <li
-                      key={d.uin}
+                      key={d.uin || d.id}
                       onClick={() => {
-                        handleSelectChange({ target: { value: d.selectName } });
+                        handleSelectChange({ target: { value: d.doctorName } });
                         setShowDropdown(false);
                       }}
-                      className={`py-2 px-4 cursor-pointer hover:bg-blue-500 hover:text-white ${selectedDoctor === d.selectName ? "bg-blue-100" : ""
-                        }`}
+                      className={`py-2 px-4 cursor-pointer hover:bg-blue-500 hover:text-white ${selectedDoctor === d.doctorName ? "bg-blue-100" : ""}`}
                     >
-                      {d.selectName}
+                      {d.doctorName}
                     </li>
                   ))
                 ) : (
@@ -516,98 +434,42 @@ const DoctorDetails = () => {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-1">
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">Doctor Name</span>
-          <input
-            type="text"
-            value={doctorDetails.doctorName}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, doctorName: e.target.value })}
-            placeholder="Enter Doctor Name without Dr.Prefix"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
-
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">UIN No</span>
-          <input
-            type="text"
-            value={doctorDetails.uin}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, uin: e.target.value })}
-            placeholder="Enter Doctor UIN No"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
-
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">City</span>
-          <input
-            type="text"
-            value={doctorDetails.city}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, city: e.target.value })}
-            placeholder="Enter City"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
-
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">Qualification</span>
-          <input
-            type="text"
-            value={doctorDetails.qualification}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, qualification: e.target.value })}
-            placeholder="Enter Qualification"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
-
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">Speciality</span>
-          <input
-            type="text"
-            value={doctorDetails.speciality}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, speciality: e.target.value })}
-            placeholder="Enter Speciality"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
-
-        <div className="mt-6">
-          <span className="text-lg text-blue-950 font-bold">Mobile Number</span>
-          <input
-            type="number"
-            value={doctorDetails.mobile}
-            onChange={(e) => setDoctorDetails({ ...doctorDetails, mobile: e.target.value })}
-            placeholder="Enter Mobile Number"
-            className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
-          />
-        </div>
+        {[
+          { label: "Doctor Name", name: "doctorName", type: "text", placeholder: "Enter Doctor Name without Dr.Prefix" },
+          { label: "UIN No", name: "uin", type: "text", placeholder: "Enter Doctor UIN No" },
+          { label: "City", name: "city", type: "text", placeholder: "Enter City" },
+          { label: "Qualification", name: "qualification", type: "text", placeholder: "Enter Qualification" },
+          { label: "Speciality", name: "speciality", type: "text", placeholder: "Enter Speciality" },
+          { label: "Mobile Number", name: "mobile", type: "number", placeholder: "Enter Mobile Number" },
+        ].map(({ label, name, type, placeholder }) => (
+          <div key={name} className="mt-6">
+            <span className="text-lg text-blue-950 font-bold">{label}</span>
+            <input
+              type={type}
+              value={doctorDetails[name]}
+              onChange={(e) => setDoctorDetails({ ...doctorDetails, [name]: e.target.value })}
+              placeholder={placeholder}
+              className="w-full py-2.5 px-4 bg-gray-200 rounded-xl mt-2"
+            />
+          </div>
+        ))}
 
         <div className="mt-6">
           <span className="text-lg text-blue-950 font-bold">Gender</span>
           <div className="flex gap-10 mt-2 flex-wrap">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="gender"
-                value="Male"
-                checked={doctorDetails.gender === "Male"}
-                onChange={(e) => setDoctorDetails({ ...doctorDetails, gender: e.target.value })}
-                className="form-radio h-5 w-5 text-blue-600"
-              />
-              <span className="text-black font-semibold">Male</span>
-            </label>
-
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="gender"
-                value="Female"
-                checked={doctorDetails.gender === "Female"}
-                onChange={(e) => setDoctorDetails({ ...doctorDetails, gender: e.target.value })}
-                className="form-radio h-5 w-5 text-pink-600"
-              />
-              <span className="text-black font-semibold">Female</span>
-            </label>
+            {["Male", "Female"].map((g) => (
+              <label key={g} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="gender"
+                  value={g}
+                  checked={doctorDetails.gender === g}
+                  onChange={(e) => setDoctorDetails({ ...doctorDetails, gender: e.target.value })}
+                  className={`form-radio h-5 w-5 ${g === "Male" ? "text-blue-600" : "text-pink-600"}`}
+                />
+                <span className="text-black font-semibold">{g}</span>
+              </label>
+            ))}
           </div>
         </div>
       </div>
@@ -615,13 +477,12 @@ const DoctorDetails = () => {
       <CustomDatePicker label="Date" value={date} onChange={setDate} />
       <CustomDatePicker label="Anniversary Date" value={anniversaryDate} onChange={setAnniversaryDate} />
 
-      {/* <div className="flex justify-between mt-8"> */}
       <div className="flex flex-col sm:flex-row items-center justify-between w-full mt-8 gap-4 px-4">
         <Link
           to="/dashboard"
           className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 rounded-2xl md:ml-30 text-white text-sm hover:bg-blue-800 hover:font-semibold w-full sm:w-auto transition duration-100 "
         >
-          <FaArrowLeft size={20} className=""/> Previous
+          <FaArrowLeft size={20} className="" /> Previous
         </Link>
 
         <button

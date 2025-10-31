@@ -104,7 +104,7 @@ function App() {
                   }
                 />
                 <Route
-                  path="/doctor"
+                  path="/doctor/:id"
                   element={
                     <Protection>
                       <Doctor />

@@ -13,7 +13,7 @@ const Layout = () => {
           <div className="w-full max-w-[1400px]">
             <Outlet />
           </div>
-        </main> ``
+        </main> 
       </div>
     </div>
   )

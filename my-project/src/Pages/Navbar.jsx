@@ -14,7 +14,7 @@ const Navbar = () => {
   const navItems = [
     { path: "home", label: "Home", icon: <AiFillHome size={20} /> },
     { path: "dashboard", label: "Dashboard", icon: <MdDashboard size={20} /> },
-    { path: "doctor", label: "Add Doctor", icon: <FaUserPlus size={20} /> },
+    { path: "doctor/:id", label: "Add Doctor", icon: <FaUserPlus size={20} /> },
     { path: "", label: "Log Out", icon: <FiLogOut size={20} /> },
   ];
 

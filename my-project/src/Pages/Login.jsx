@@ -5,11 +5,13 @@ import Swal from 'sweetalert2';
 import Loader from '../Component/Loader';
 import AnimatedBG from '../Component/AnimatedBG';
 import { CiLogin } from "react-icons/ci";
+import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 // import Message from '../Component/Message';
 
 const Login = () => {
     const [code, setCode] = useState("");
     const [loading, setLoading] = useState(true);
+    const [showPassword, setShowPassword] = useState(false);
     // const [message, setMessage] = useState(false);
     const [password, setPassword] = useState("");
     const navigate = useNavigate();
@@ -92,14 +94,22 @@ const Login = () => {
                     className="w-full p-3 bg-gray-50 rounded-xl border border-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400 shadow-sm transition placeholder-gray-400 mb-4 font-poppins "
                 />
 
-                <input
-                    type="password"
-                    placeholder="Enter Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    style={{ fontFamily: 'Poppins, sans-serif' }}
-                    className="w-full p-3 bg-gray-50 rounded-xl border border-gray-500 focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-red-400 shadow-sm transition placeholder-gray-400 mb-6 font-poppins"
-                />
+                <div className="relative">
+                    <input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Enter Password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        style={{ fontFamily: 'Poppins, sans-serif' }}
+                        className="w-full p-3 bg-gray-50 rounded-xl border border-gray-500 focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-red-400 shadow-sm transition placeholder-gray-400 mb-6 font-poppins pr-10"
+                    />
+                    <span
+                        className="absolute right-4 top-4 cursor-pointer text-gray-500"
+                        onClick={() => setShowPassword(!showPassword)}  
+                    >
+                        {showPassword ? <AiOutlineEyeInvisible size={20} /> : <AiOutlineEye size={20} />}
+                    </span>
+                </div>
 
                 <button
                     className="flex flex-row justify-center items-center text-center mx-auto gap-2 w-full sm:w-auto bg-blue-600 text-white px-4 sm:px-7 py-2 sm:py-2 mt-4 rounded-xl text-xl font-semibold sm:text-xl hover:bg-blue-800 transition"

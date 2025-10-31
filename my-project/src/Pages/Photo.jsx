@@ -1,3 +1,4 @@
+// src/Pages/Photo.jsx
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Cropper from "react-cropper";
@@ -5,6 +6,7 @@ import Loader from "../Component/Loader";
 import { FaRedo, FaArrowRight, FaArrowLeft } from "react-icons/fa";
 import { BsPhoneFlip } from "react-icons/bs";
 import Swal from "sweetalert2";
+import { getAllDoctors, updateDoctor } from "../Component/DoctorApi";
 
 const Photo = () => {
   const [loading, setLoading] = useState(false);
@@ -12,45 +14,50 @@ const Photo = () => {
   const [fileName, setFileName] = useState("No File Chosen");
   const [rotate, setRotate] = useState(0);
   const [flip, setFlip] = useState(false);
-  const [cameraFacing, setCameraFacing] = useState("");
   const [cameraUsed, setCameraUsed] = useState(false);
   const [fileUsed, setFileUsed] = useState(false);
-  const [stream, setStream] = useState(null); 
+  const [stream, setStream] = useState(null);
 
-  const canvasRef = useRef(null);
   const cropperRef = useRef(null);
   const videoRef = useRef(null);
+  const canvasRef = useRef(null);
   const navigate = useNavigate();
 
   const editingDoctor = JSON.parse(localStorage.getItem("editingDoctor"));
-  const uin = editingDoctor?.uin || "new_doctor";
+  const uin = editingDoctor?.uin;
 
   useEffect(() => {
-    const savedImage = localStorage.getItem(`doctorImage_${uin}`);
-    const savedFileName = localStorage.getItem(`doctorFileName_${uin}`);
-    const savedRotate = parseInt(localStorage.getItem(`doctorRotate_${uin}`)) || 0;
-    const savedFlip = localStorage.getItem(`doctorFlip_${uin}`) === "true";
-    if (savedImage) {
-      setPreview(savedImage);
-      setFileName(savedFileName);
-      setRotate(savedRotate);
-      setFlip(savedFlip);
-      setFileUsed(true);
-    }
+    const fetchDoctor = async () => {
+      try {
+        if (!uin) return;
+        const res = await getAllDoctors();
+        const doctor = res?.data?.find((d) => d.uin?.trim().toLowerCase() === uin.trim().toLowerCase());
+        if (doctor) {
+          setPreview(doctor.doctorImage || null);
+          setRotate(doctor.doctorRotate || 0);
+          setFlip(doctor.doctorFlip || false);
+          if (doctor.doctorImage) setFileUsed(true);
+        } else {
+          setPreview(editingDoctor?.doctorImage || null);
+          setRotate(editingDoctor?.doctorRotate || 0);
+          setFlip(editingDoctor?.doctorFlip || false);
+          if (editingDoctor?.doctorImage) setFileUsed(true);
+        }
+      } catch (error) {
+        console.error("Error fetching doctor:", error);
+        setPreview(editingDoctor?.doctorImage || null);
+        setRotate(editingDoctor?.doctorRotate || 0);
+        setFlip(editingDoctor?.doctorFlip || false);
+        if (editingDoctor?.doctorImage) setFileUsed(true);
+      }
+    };
+    fetchDoctor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uin]);
-
-  useEffect(() => {
-    if (preview) {
-      localStorage.setItem(`doctorImage_${uin}`, preview);
-      localStorage.setItem(`doctorFileName_${uin}`, fileName);
-      localStorage.setItem(`doctorRotate_${uin}`, rotate);
-      localStorage.setItem(`doctorFlip_${uin}`, flip);
-    }
-  }, [preview, fileName, rotate, flip, uin]);
 
   const stopStream = () => {
     if (stream) {
-      stream.getTracks().forEach(track => track.stop());
+      stream.getTracks().forEach((t) => t.stop());
       setStream(null);
     }
   };
@@ -63,32 +70,17 @@ const Photo = () => {
         showDenyButton: true,
         confirmButtonText: "Back Camera",
         denyButtonText: "Front Camera",
-        cancelButtonText: "Cancel",
       });
+      if (choice.isDismissed) return;
 
-      if (choice.isDismissed){
-        setCameraUsed(false)
-        return;
-      } 
-
-      let facingMode = "environment";
-      if (choice.isDenied) facingMode = "user";
-      setCameraFacing(facingMode);
-
-      const streamData = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode },
-      });
-      setStream(streamData);
+      const facingMode = choice.isDenied ? "user" : "environment";
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+      setStream(mediaStream);
       setCameraUsed(true);
       setFileUsed(false);
       setPreview(null);
-      setFileName("Live Camera Stream");
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: "Camera Access Denied",
-        text: "Please allow camera access.",
-      });
+      Swal.fire("Error", "Please allow camera access!", "error");
     }
   };
 
@@ -101,18 +93,15 @@ const Photo = () => {
 
   const captureFromStream = () => {
     const video = videoRef.current;
-    if (!video) return;
-
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
     const image = canvas.toDataURL("image/png");
     setPreview(image);
-    setFileName("captured_photo.png");
-
+    setFileUsed(true);
+    setFileName("Captured Photo");
     stopStream();
   };
 
@@ -121,13 +110,11 @@ const Photo = () => {
     if (file) {
       const reader = new FileReader();
       reader.onload = () => {
-        stopStream();
         setPreview(reader.result);
         setFileName(file.name);
         setRotate(0);
         setFlip(false);
         setFileUsed(true);
-        setCameraUsed(false);
       };
       reader.readAsDataURL(file);
     }
@@ -142,29 +129,63 @@ const Photo = () => {
     }
   };
 
-  const handleRotateRight = () => {
+  const handleRotate = () => {
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
-      const newRotate = (rotate + 90) % 360;
       cropper.rotate(90);
-      setRotate(newRotate);
+      setRotate((prev) => (prev + 90) % 360);
+      console.log(rotate)
     }
   };
 
-  const updateCroppedImage = () => {
-    setLoading(true);
-    setTimeout(() => {
+  const updateCroppedImage = async () => {
+    // setLoading(true);
+
+    try {
       const cropper = cropperRef.current?.cropper;
-      if (cropper) {
-        const croppedData = cropper.getCroppedCanvas()?.toDataURL();
-        if (croppedData) {
-          setPreview(croppedData);
-          localStorage.setItem(`doctorImage_${uin}`, croppedData);
-        }
+      const croppedData = cropper?.getCroppedCanvas()?.toDataURL();
+
+      if (!croppedData || !uin) {
+        Swal.fire("Error", "Missing doctor data or image!", "error");
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      const existingEditing = JSON.parse(localStorage.getItem("editingDoctor")) || {};
+      const updatedLocal = {
+        ...existingEditing,
+        doctorImage: croppedData,
+        doctorRotate: rotate,
+        doctorFlip: flip,
+        // gender: existingEditing.gender,
+        // date: existingEditing.date,
+        // anniversaryDate: existingEditing.anniversaryDate,
+      };
+      console.log(updatedLocal)
+      localStorage.setItem("editingDoctor", JSON.stringify(updatedLocal));
+
+      try {
+        const res = await getAllDoctors();
+        const doctorOnServer = res?.data?.find((d) => d.uin?.trim().toLowerCase() === uin.trim().toLowerCase());
+        if (doctorOnServer && doctorOnServer.id) {
+          await updateDoctor(doctorOnServer.id, {
+            ...doctorOnServer,
+            doctorImage: croppedData,
+            doctorRotate: rotate,
+            doctorFlip: flip,
+          });
+        }
+      } catch (e) {
+        console.warn("Could not update server (ok to ignore if offline):", e);
+      }
+
       navigate("/new-post");
-    }, 800);
+    } catch (error) {
+      console.error("Error updating doctor photo:", error);
+      Swal.fire("Error", "Failed to update doctor image!", "error");
+    } finally {
+      // setLoading(false);
+    }
   };
 
   return (
@@ -177,35 +198,24 @@ const Photo = () => {
       </div>
 
       <div className="mt-5 flex flex-col items-center">
-        <input
-          type="file"
-          onChange={handleFileChange}
-          accept="image/*"
-          className="hidden"
-          id="fileInput"
-        />
+        <input type="file" id="fileInput" onChange={handleFileChange} accept="image/*" className="hidden" />
         <label
           htmlFor="fileInput"
-          className="cursor-pointer px-6 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-800 transition mt-2"
+          className="cursor-pointer px-6 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-800 mt-2"
         >
           Choose File 📂
         </label>
 
         <button
           onClick={openCamera}
-          className="cursor-pointer px-6 py-2 bg-green-600 text-white rounded-xl hover:bg-green-800 transition mt-3"
+          className="cursor-pointer px-6 py-2 bg-green-600 text-white rounded-xl hover:bg-green-800 mt-3"
         >
           Use Camera 📸
         </button>
 
         {cameraUsed && stream && (
           <div className="mt-4 flex flex-col items-center">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              className="w-[300px] h-[250px] bg-black rounded-xl"
-            />
+            <video ref={videoRef} autoPlay playsInline className="w-[300px] h-[250px] bg-black rounded-xl" />
             <button
               onClick={captureFromStream}
               className="mt-3 px-5 py-2 bg-red-600 text-white rounded-xl hover:bg-red-800"
@@ -217,11 +227,9 @@ const Photo = () => {
 
         <canvas ref={canvasRef} className="hidden" />
 
-        <span className="mt-2 text-gray-700 text-sm md:text-base">
-          {fileName}
-        </span>
+        <span className="mt-2 text-gray-700 text-sm md:text-base">{fileName}</span>
 
-        {preview && (cameraUsed || fileUsed) && (
+        {preview && fileUsed && (
           <>
             <div className="w-full md:w-[500px] mt-4">
               <Cropper
@@ -232,7 +240,6 @@ const Photo = () => {
                 dragMode="move"
                 cropBoxMovable={false}
                 cropBoxResizable={false}
-                zoomOnTouch={true}
                 zoomOnWheel={true}
                 guides={false}
                 ref={cropperRef}
@@ -242,13 +249,13 @@ const Photo = () => {
             <div className="flex flex-col sm:flex-row sm:justify-center gap-5 mt-7 w-full">
               <button
                 onClick={handleFlip}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-200 rounded-xl hover:bg-gray-300 transition w-full sm:w-auto"
+                className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-200 rounded-xl hover:bg-gray-300 w-full sm:w-auto"
               >
                 <BsPhoneFlip size={20} /> Flip
               </button>
               <button
-                onClick={handleRotateRight}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-200 rounded-xl hover:bg-gray-300 transition w-full sm:w-auto"
+                onClick={handleRotate}
+                className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-200 rounded-xl hover:bg-gray-300 w-full sm:w-auto"
               >
                 <FaRedo size={20} /> Rotate
               </button>
@@ -259,18 +266,18 @@ const Photo = () => {
 
       <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-3 mt-5">
         <Link
-          to="/doctor"
+          to="/doctor/:id"
           className="flex items-center justify-center gap-2 px-4 py-2 w-full sm:w-auto bg-blue-600 rounded-2xl text-white hover:bg-blue-800 transition"
         >
           <FaArrowLeft size={20} /> Previous
         </Link>
 
-        {preview && (cameraUsed || fileUsed) && (
+        {preview && fileUsed && (
           <button
             onClick={updateCroppedImage}
             className="flex items-center justify-center px-6 py-2 gap-2 w-full sm:w-auto bg-blue-600 rounded-2xl text-white hover:bg-blue-800 transition"
           >
-            Next <FaArrowRight size={20} className="mt-1" />
+            Next <FaArrowRight size={20} />
           </button>
         )}
       </div>
